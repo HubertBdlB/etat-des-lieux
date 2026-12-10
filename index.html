@@ -84,6 +84,7 @@ const CFG={
 /* ============ 2. OUTILS ============ */
 const $=s=>document.querySelector(s),LS=localStorage,enc=new TextEncoder(),dec=new TextDecoder();
 const uid=()=>Math.random().toString(36).slice(2,10),cl=o=>JSON.parse(JSON.stringify(o)),today=()=>new Date().toISOString().slice(0,10);
+const ap=(m,...k)=>k.flat(9).forEach(x=>{if(x!=null&&x!==false)m.append(x)});
 const S={key:null,docs:[],cur:null,view:'lock',tab:0,diff:false,cfg:{ag:{},contacts:[],min:5,opts:{}}};
 function h(t,a,...k){const e=document.createElement(t);for(const x in a||{}){const v=a[x];if(x.startsWith('on'))e[x]=v;else if(x==='cls')e.className=v;else if(v!==false&&v!=null)e.setAttribute(x,v===true?'':v)}
  for(const c of k.flat(9))if(c!=null&&c!==false)e.append(c.nodeType?c:document.createTextNode(c));return e}
@@ -166,7 +167,7 @@ function home(m){const cls=[...new Set(S.docs.map(d=>(d.cls||{}).classeur).filte
     h('button',{cls:'sec2',onclick:()=>{const c=cl(d);Object.assign(c,{id:uid(),locked:false,ro:false,hash:null,sig:{},envois:[]});c.meta.adresse=(c.meta.adresse||'')+' (copie)';S.docs.push(c);sv();render()}},'Dupliquer'),
     h('button',{cls:'sec2',onclick:async()=>dl(await expFile(d))},'Exporter'),
     h('button',{cls:'sec2 ko',onclick:async()=>{if(await yes('Supprimer ce dossier ?')){S.docs.splice(S.docs.indexOf(d),1);sv();render()}}},'Supprimer')));c._d=d;list.append(c)});
- m.append(h('h1',{},'État des lieux'),h('p',{cls:'hint'},'Le verrouillage protège les données enregistrées sur l’appareil, pas le fichier HTML lui-même.'),
+ ap(m,h('h1',{},'État des lieux'),h('p',{cls:'hint'},'Le verrouillage protège les données enregistrées sur l’appareil, pas le fichier HTML lui-même.'),
  h('div',{cls:'bar'},h('button',{onclick:()=>{const d=newDoc();S.docs.push(d);S.cur=d;S.view='doc';S.tab=0;sv();render()}},'Nouvelle entrée'),
   h('button',{onclick:()=>fileIn('sortie')},'Nouvelle sortie (.json d’entrée)'),h('button',{cls:'sec2',onclick:()=>fileIn('imp')},'Importer un dossier'),
   h('button',{cls:'sec2',onclick:()=>{S.view='set';render()}},'Réglages')),
@@ -178,12 +179,12 @@ const head=d=>h('header',{cls:'ph'},d.ag.logo?h('img',{src:d.ag.logo,alt:'Logo d
  h('h2',{},'État des lieux '+(d.type==='entree'?'d’entrée':'de sortie')+' — '+(d.meta.adresse||'')+' — '+(d.meta.date||''))));
 function docView(m){const d=S.cur,ro=d.locked||d.ro,ex=d.type==='sortie';
  const secs=[secGen(d),secPar(d),secRooms(d),secInv(d),secCles(d),secCpt(d),secSig(d)];
- m.append(h('div',{cls:'bar nop'},h('button',{cls:'sec2',onclick:async()=>{await persist();S.view='hist';render()}},'‹ Dossiers'),h('b',{},(ex?'Sortie':'Entrée')+' — '+(d.meta.adresse||'')),h('button',{onclick:async()=>{await persist();toast('Dossier enregistré sur cet appareil')}},'Enregistrer'),h('button',{cls:'sec2',onclick:()=>{S.view='set';render()}},'Réglages')),
+ ap(m,h('div',{cls:'bar nop'},h('button',{cls:'sec2',onclick:async()=>{await persist();S.view='hist';render()}},'‹ Dossiers'),h('b',{},(ex?'Sortie':'Entrée')+' — '+(d.meta.adresse||'')),h('button',{onclick:async()=>{await persist();toast('Dossier enregistré sur cet appareil')}},'Enregistrer'),h('button',{cls:'sec2',onclick:()=>{S.view='set';render()}},'Réglages')),
   ro?h('p',{cls:'ban nop'},d.ro?'Lecture seule : entrée modifiée depuis la signature.':'Document signé : lecture seule. Empreinte SHA-256 : '+(d.hash||'indisponible (crypto.subtle absent)')):null,
   head(d),clsBox(d),
   h('nav',{cls:'tabs nop'},CFG.tabs.map((t,i)=>h('button',{cls:i===S.tab?'on':'',onclick:()=>{S.tab=i;document.querySelectorAll('.sec').forEach((s,j)=>s.classList.toggle('on',j===i));document.querySelectorAll('.tabs button').forEach((b,j)=>b.classList.toggle('on',j===i))}},t))),
   h('fieldset',{disabled:ro},secs.map((s,i)=>h('section',{cls:'sec'+(i===S.tab?' on':'')},h('h2',{},CFG.tabs[i]),s))),
-  h('div',{cls:'nop'},h('div',{cls:'bar'},h('button',{onclick:()=>share(d)},'PDF'),h('button',{onclick:()=>share(d)},'Partager'),h('button',{cls:'sec2',onclick:async()=>dl(await expFile(d))},'Exporter .json')),
+  h('div',{cls:'nop'},h('div',{cls:'bar'},h('button',{onclick:()=>share(d)},'PDF / Partager'),h('button',{cls:'sec2',onclick:async()=>dl(await expFile(d))},'Exporter .json')),
    h('p',{cls:'hint'},'Le PDF se partage, s’enregistre dans Fichiers ou s’imprime depuis la feuille de partage.')),
   h('div',{},h('h3',{},'Journal des envois'),d.envois.length?d.envois.map(e=>h('div',{},e.date+' — '+e.canal+' — '+(e.dest||''))):h('div',{},'Aucun envoi enregistré.'),h('p',{cls:'hint'},'Un envoi ne prouve pas la lecture du document.')),
   h('div',{cls:'pf'},'Empreinte SHA-256 : '+(d.hash||'non calculée')+' — État des lieux '+(d.meta.adresse||'')))}
@@ -241,7 +242,7 @@ function secSig(d){return[h('p',{cls:'ban'},'Rappel : la copie doit être remise
    s?h('div',{},'Signé le '+s.ts+' ('+s.tz+')'):null,
    h('div',{cls:'bar nop'},h('button',{cls:'sec2',onclick:()=>{delete d.sig[p.id];sv();render()}},'Effacer'),h('button',{onclick:()=>sign(d,p,c,cb)},'Valider la signature')))})]}
 function settings(m){const a=S.cfg.ag;
- m.append(h('button',{cls:'sec2',onclick:()=>{S.view=S.cur?'doc':'hist';render()}},'‹ Retour'),h('h1',{},'Réglages'),
+ ap(m,h('button',{cls:'sec2',onclick:()=>{S.view=S.cur?'doc':'hist';render()}},'‹ Retour'),h('h1',{},'Réglages'),
  h('p',{cls:'hint'},'Le code protège les données enregistrées sur cet appareil, pas le fichier HTML lui-même.'),
  h('h2',{},'Agence (préremplie dans chaque nouveau dossier)'),
  [['nom','Nom de l’agence'],['adr','Adresse ou siège'],['tel','Téléphone'],['mail','Email'],['site','Site web'],['siret','SIRET'],['carte','Carte professionnelle (optionnel)'],['ref','Contact référent'],['hor','Horaires']].map(([k,p])=>T(a,k,p)),
@@ -345,7 +346,7 @@ function lockUI(mode){S.view='lock';const m=$('#app');m.innerHTML='';m.className
   if(mode==='new'){if(!codeOk(c1.value))return msg.textContent='Code trop court : 6 chiffres minimum ou phrase de 12 caractères.';if(c1.value!==c2.value)return msg.textContent='Les deux codes diffèrent.';await setCode(c1.value);await load(S.key)}
   else{const k=await derive(c1.value,ub64(LS.edl_s));try{await decr(k,JSON.parse(LS.edl_v))}catch(e){return msg.textContent='Code incorrect.'}try{await idb('readwrite','k',k)}catch(e){}await load(k)}
  }catch(e){msg.textContent='Erreur : '+e.message}};
- m.append(h('h1',{},mode==='new'?'Créer un code':'Déverrouiller'),h('p',{cls:'hint'},'Ce verrouillage protège les données enregistrées sur cet appareil, pas le fichier HTML lui-même.'),c1,c2,msg,h('button',{onclick:go},mode==='new'?'Créer le code':'Déverrouiller'),
+ ap(m,h('h1',{},mode==='new'?'Créer un code':'Déverrouiller'),h('p',{cls:'hint'},'Ce verrouillage protège les données enregistrées sur cet appareil, pas le fichier HTML lui-même.'),c1,c2,msg,h('button',{onclick:go},mode==='new'?'Créer le code':'Déverrouiller'),
   mode==='ask'?h('button',{cls:'sec2',onclick:async()=>{try{const r=JSON.parse(LS.edl_r),code=(await ask('Code de secours')||'').replace(/-/g,'').toUpperCase(),rk=await derive(code,ub64(r.s)),
    k=await crypto.subtle.importKey('raw',ub64((await decr(rk,r)).raw),'AES-GCM',true,['encrypt','decrypt']);await load(k);
    const c=await ask('Nouveau code (6 chiffres minimum ou phrase secrète de 12 caractères)',true);if(c&&codeOk(c))await setCode(c)}catch(e){msg.textContent='Code de secours incorrect.'}}},'Code oublié ?'):null)}
