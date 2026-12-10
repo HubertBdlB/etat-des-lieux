@@ -183,8 +183,8 @@ function docView(m){const d=S.cur,ro=d.locked||d.ro,ex=d.type==='sortie';
   head(d),clsBox(d),
   h('nav',{cls:'tabs nop'},CFG.tabs.map((t,i)=>h('button',{cls:i===S.tab?'on':'',onclick:()=>{S.tab=i;document.querySelectorAll('.sec').forEach((s,j)=>s.classList.toggle('on',j===i));document.querySelectorAll('.tabs button').forEach((b,j)=>b.classList.toggle('on',j===i))}},t))),
   h('fieldset',{disabled:ro},secs.map((s,i)=>h('section',{cls:'sec'+(i===S.tab?' on':'')},h('h2',{},CFG.tabs[i]),s))),
-  h('div',{cls:'nop'},h('div',{cls:'bar'},h('button',{onclick:()=>{if(window.claude)return note('Dans cette version en ligne, l’impression directe est bloquée. Utilise le menu de la page (Exporter > PDF), ou le fichier index.html ouvert hors ligne.');document.querySelectorAll('details').forEach(x=>x.open=true);print()}},'PDF / Imprimer'),h('button',{onclick:()=>share(d)},'Partager'),h('button',{cls:'sec2',onclick:async()=>dl(await expFile(d))},'Exporter .json')),
-   h('p',{cls:'hint'},'iOS : Partager > Enregistrer en PDF.')),
+  h('div',{cls:'nop'},h('div',{cls:'bar'},h('button',{onclick:()=>share(d)},'PDF'),h('button',{onclick:()=>share(d)},'Partager'),h('button',{cls:'sec2',onclick:async()=>dl(await expFile(d))},'Exporter .json')),
+   h('p',{cls:'hint'},'Le PDF se partage, s’enregistre dans Fichiers ou s’imprime depuis la feuille de partage.')),
   h('div',{},h('h3',{},'Journal des envois'),d.envois.length?d.envois.map(e=>h('div',{},e.date+' — '+e.canal+' — '+(e.dest||''))):h('div',{},'Aucun envoi enregistré.'),h('p',{cls:'hint'},'Un envoi ne prouve pas la lecture du document.')),
   h('div',{cls:'pf'},'Empreinte SHA-256 : '+(d.hash||'non calculée')+' — État des lieux '+(d.meta.adresse||'')))}
 function clsBox(d){const k=d.cls=d.cls||{},i=T(k,'classeur','Classeur (ex. : Résidence Les Tilleuls, Client Dupont)');i.setAttribute('list','cls');
@@ -264,12 +264,69 @@ async function expAll(){dl(new File([JSON.stringify({v:1,salt:LS.edl_s,...await 
 function restore(){const i=h('input',{type:'file',accept:'.json,application/json',onchange:async()=>{const f=i.files[0];if(!f)return;const x=await readFile(f);if(!x)return;
  const L=x.docs||(x.id?[x]:[]);let n=0;L.forEach(d=>{if(!S.docs.some(y=>y.id===d.id)){S.docs.push(d);n++}});sv();toast(n+' dossier(s) restauré(s)');render()}});i.click()}
 const lg=(d,c,t)=>{d.envois.push({date:new Date().toLocaleString('fr-FR'),canal:c,dest:t});sv()};
-async function share(d){const f=await expFile(d),t=(d.ag.nom||'Agence')+' — État des lieux '+d.type+' — '+(d.meta.adresse||''),to=d.parties.map(p=>p.mail).filter(Boolean).join(',');
- if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:t,text:t});lg(d,'Partage système','');return}catch(e){if(e.name==='AbortError')return}}
- const o=h('div',{cls:'ov'},h('div',{cls:'bar'},h('button',{cls:'sec2','aria-label':'Retour',onclick:()=>o.remove()},'← Retour')),h('p',{},'Télécharge le fichier, puis joins-le au message.'),h('button',{onclick:()=>{dl(f);lg(d,'Téléchargement','')}},'Télécharger'),
-  h('button',{cls:'sec2',onclick:async()=>{try{await navigator.clipboard.writeText(t+(to?'\nDestinataires : '+to:''));toast('Message copié')}catch(e){note(t)}}},'Copier le message'),h('a',{target:'_blank',rel:'noopener',href:'mailto:'+to+'?subject='+encodeURIComponent(t)+'&body='+encodeURIComponent(t),onclick:()=>lg(d,'Email',to)},'Email'),
+/* ============ PDF (généré sans bibliothèque, lisible par tous les lecteurs) ============ */
+const CP={'’':0x92,'‘':0x91,'“':0x93,'”':0x94,'—':0x97,'–':0x96,'…':0x85,'€':0x80,'œ':0x9c,'Œ':0x8c,'•':0x95,'←':0x3c};
+const wa=s=>{let o='';for(const ch of String(s==null?'':s)){const c=ch.charCodeAt(0);o+=String.fromCharCode(c<256?c:(CP[ch]||63))}return o};
+const pe=s=>wa(s).replace(/[\\()]/g,'\\$&').replace(/[\r\n]+/g,' ');
+function wrap(t,max){const o=[];let l='';for(let w of String(t).split(/\s+/)){while(w.length>max){if(l){o.push(l);l=''}o.push(w.slice(0,max));w=w.slice(max)}
+ if((l+' '+w).trim().length>max){o.push(l);l=w}else l=(l+' '+w).trim()}if(l)o.push(l);return o.length?o:['']}
+function jpegOf(url,w,h){return new Promise(res=>{const i=new Image();i.onload=()=>{const H=h||Math.round(w*i.naturalHeight/i.naturalWidth),c=document.createElement('canvas');c.width=w;c.height=H;
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,H);g.drawImage(i,0,0,w,H);res({b:ub64(c.toDataURL('image/jpeg',0.85).split(',')[1]),w,h:H})};i.onerror=()=>res(null);i.src=url})}
+async function makePdf(d){
+ const ex=d.type==='sortie',J=(...a)=>a.filter(Boolean).join(' — '),ag=d.ag||{},m=d.meta||{},T_=[],imgs=[],role=p=>p.role==='Autre'&&p.roleX?p.roleX:p.role;
+ const add=(t,s=9,b=0,g=2,x=0)=>T_.push({k:'t',t,s,b,g,x});
+ if(ag.logo){const j=await jpegOf(ag.logo,300,0);if(j){imgs.push(j);T_.push({k:'img',id:imgs.length,w:100,h:Math.round(100*j.h/j.w)})}}
+ add(ag.nom||'Agence',14,1);add(J(ag.adr,ag.tel,ag.mail,ag.site));add(J(ag.siret&&'SIRET '+ag.siret,ag.carte&&'Carte pro. '+ag.carte,ag.ref&&'Référent : '+ag.ref,ag.hor));
+ (d.contacts||[]).forEach(c=>add((c.r==='Autre'?c.rX||'Contact':c.r||'Contact')+' : '+J(c.nom,c.tel)));
+ add('État des lieux '+(ex?'de sortie':'d’entrée'),16,1,4);
+ add(J(m.adresse,m.bien&&'Bien : '+m.bien,m.lot&&'Lot : '+m.lot,m.date&&'Date : '+m.date,d.meuble?'Meublé':'Vide',m.vet&&'Grille de vétusté : '+(m.vetN||'oui')),10);
+ if(m.obs)add('Observations générales : '+m.obs,10);
+ if(m.cDate||m.cObj)add('Compléments demandés par le locataire : '+J(m.cDate,m.cObj),10);
+ if(ex)add(J(m.newAdr&&'Nouvelle adresse du locataire : '+m.newAdr,m.entreeDate&&'État des lieux d’entrée du '+m.entreeDate),10);
+ add('Parties',12,1,2);d.parties.forEach(p=>add(J(role(p),p.nom,p.dom,p.tel,p.mail)));
+ add('Pièces',12,1,2);
+ d.rooms.forEach(r=>{add(r.n,11,1,1);r.items.forEach(i=>add(J(i.n+(i.q?' ('+i.q+' prises)':''),lab(i)||'état non renseigné',(i.c||[]).map(v=>v==='Autre'&&i.cX?i.cX:v).join(', '),i.obs,i.neu&&'non présent à l’entrée',
+  ex&&i.e&&'Entrée : '+J(i.e.etat,(i.e.c||[]).join(', '),i.e.obs),ex&&i.evo&&'Évolution : '+i.evo+(i.com?' ('+i.com+')':'')),9,0,1,8))});
+ if(d.meuble)Object.entries(d.inv||{}).forEach(([c,a])=>{if(a.length){add(c,12,1,1);a.forEach(x=>add(J(x.n,'Qté '+(x.q===''?'?':x.q),lab(x),x.com==='Autre'&&x.comX?x.comX:x.com,x.neu&&'non présent à l’entrée',ex&&x.e&&'Entrée : '+J('qté '+x.e.q,x.e.etat,x.e.com)),9,0,1,8))}});
+ if(d.cles.length){add('Clés et accès',12,1,1);d.cles.forEach(x=>add(J(x.n,'Nombre : '+x.q,x.det,x.dest&&'Destination : '+x.dest,ex&&x.e&&'Entrée : '+x.e.q),9,0,1,8))}
+ if(d.cpt.length){add('Compteurs et relevés',12,1,1);d.cpt.forEach(x=>add(J(x.n,x.num&&'N° '+x.num,x.rel&&'Relevé : '+x.rel,x.det,ex&&x.e&&'Entrée : '+x.e.rel),9,0,1,8))}
+ add('Signatures',12,1,2);add('La copie doit être remise à chaque partie au moment de la signature.',8);
+ for(const p of d.parties){const s=d.sig[p.id];add(J(role(p),p.nom)+(s?' — signé le '+s.ts+' ('+s.tz+') — copie reçue : '+(s.copie?'oui':'non'):' — non signé'),9,1,1);
+  if(s){const j=await jpegOf(s.img,600,200);if(j){imgs.push(j);T_.push({k:'img',id:imgs.length,w:150,h:50})}}}
+ if(d.envois.length){add('Journal des envois',12,1,1);d.envois.forEach(e=>add(J(e.date,e.canal,e.dest)))}
+ add('Un envoi ne prouve pas la lecture du document.',8);
+ const P=[[]];let y=800;const nl=()=>{P.push([]);y=800},cur=()=>P[P.length-1];
+ for(const it of T_){
+  if(it.k==='img'){if(y-it.h<60)nl();cur().push({k:'i',id:it.id,w:it.w,h:it.h,x:40,y:y-it.h});y-=it.h+6;continue}
+  const lh=it.s*1.35,mx=Math.floor((515-it.x)/(it.s*(it.b?.58:.5)));
+  for(const ln of wrap(it.t,mx)){if(y-lh<60)nl();cur().push({k:'t',t:ln,s:it.s,b:it.b,x:40+it.x,y:y-it.s});y-=lh}y-=it.g}
+ const N=P.length,ni=imgs.length,parts=[],off=[],first=5+ni;let len=0;
+ const S1=s=>{const u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k)&255;parts.push(u);len+=u.length},U=u=>{parts.push(u);len+=u.length};
+ const O=(n,f)=>{off[n]=len;S1(n+' 0 obj\n');f();S1('\nendobj\n')};
+ S1('%PDF-1.4\n');
+ O(1,()=>S1('<</Type/Catalog/Pages 2 0 R>>'));
+ O(2,()=>S1('<</Type/Pages/Count '+N+'/Kids ['+P.map((_,k)=>(first+2*k+1)+' 0 R').join(' ')+']>>'));
+ O(3,()=>S1('<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'));
+ O(4,()=>S1('<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>'));
+ imgs.forEach((j,k)=>O(5+k,()=>{S1('<</Type/XObject/Subtype/Image/Width '+j.w+'/Height '+j.h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+j.b.length+'>>\nstream\n');U(j.b);S1('\nendstream')}));
+ const res='<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<<'+imgs.map((_,i)=>'/Im'+(i+1)+' '+(5+i)+' 0 R').join('')+'>>>>';
+ P.forEach((pg,k)=>{let c='BT /F1 7 Tf 40 38 Td ('+pe(J('État des lieux '+(ex?'de sortie':'d’entrée'),m.adresse))+') Tj ET\nBT /F1 7 Tf 40 28 Td ('+pe('Empreinte SHA-256 : '+(d.hash||'non calculée (document non signé)'))+') Tj ET\nBT /F1 7 Tf 500 28 Td (Page '+(k+1)+' / '+N+') Tj ET\n';
+  pg.forEach(e=>{c+=e.k==='t'?'BT /F'+(e.b?2:1)+' '+e.s+' Tf '+e.x+' '+e.y.toFixed(1)+' Td ('+pe(e.t)+') Tj ET\n':'q '+e.w+' 0 0 '+e.h+' '+e.x+' '+e.y.toFixed(1)+' cm /Im'+e.id+' Do Q\n'});
+  O(first+2*k,()=>S1('<</Length '+c.length+'>>\nstream\n'+c+'endstream'));
+  O(first+2*k+1,()=>S1('<</Type/Page/Parent 2 0 R/MediaBox [0 0 595 842]/Resources'+res+'/Contents '+(first+2*k)+' 0 R>>'))});
+ const total=first+2*N,xp=len;S1('xref\n0 '+total+'\n0000000000 65535 f \n');for(let n=1;n<total;n++)S1(String(off[n]).padStart(10,'0')+' 00000 n \n');
+ S1('trailer\n<</Size '+total+'/Root 1 0 R>>\nstartxref\n'+xp+'\n%%EOF');
+ return new File(parts,'etat-des-lieux-'+(ex?'sortie':'entree')+'-'+(m.date||today())+'.pdf',{type:'application/pdf'})}
+async function share(d){toast('Génération du PDF…');let f;try{f=await makePdf(d)}catch(e){return note('Erreur de génération du PDF : '+e.message)}
+ const t=(d.ag.nom||'Agence')+' — État des lieux '+d.type+' — '+(d.meta.adresse||''),to=d.parties.map(p=>p.mail).filter(Boolean).join(','),u=URL.createObjectURL(f);
+ const o=h('div',{cls:'ov'},h('div',{cls:'bar'},h('button',{cls:'sec2','aria-label':'Retour',onclick:()=>{URL.revokeObjectURL(u);o.remove()}},'← Retour')),h('p',{},'PDF prêt : '+f.name),
+  navigator.canShare&&navigator.canShare({files:[f]})?h('button',{onclick:async()=>{try{await navigator.share({files:[f],title:t,text:t});lg(d,'Partage système','')}catch(e){}}},'Partager ou enregistrer le PDF'):null,
+  h('a',{href:u,target:'_blank',rel:'noopener'},'Ouvrir le PDF'),
+  h('button',{cls:'sec2',onclick:()=>{dl(f);lg(d,'Téléchargement','')}},'Télécharger'),
+  h('button',{cls:'sec2',onclick:async()=>{try{await navigator.clipboard.writeText(t+(to?'\nDestinataires : '+to:''));toast('Message copié')}catch(e){note(t)}}},'Copier le message'),
+  h('a',{target:'_blank',rel:'noopener',href:'mailto:'+to+'?subject='+encodeURIComponent(t)+'&body='+encodeURIComponent(t),onclick:()=>lg(d,'Email',to)},'Email (joindre le PDF à la main)'),
   h('a',{target:'_blank',rel:'noopener',href:'https://wa.me/?text='+encodeURIComponent(t),onclick:()=>lg(d,'WhatsApp','')},'WhatsApp'),
-  h('a',{target:'_blank',rel:'noopener',href:'sms:?&body='+encodeURIComponent(t),onclick:()=>lg(d,'SMS','')},'SMS'));document.body.append(o)}
+  h('a',{href:'sms:?&body='+encodeURIComponent(t),onclick:()=>lg(d,'SMS','')},'SMS'));document.body.append(o)}
 async function readFile(f){try{const o=JSON.parse(await f.text());let k=S.key;if(o.salt!==LS.edl_s){const c=await ask('Code utilisé pour ce fichier :',true);if(!c)return null;k=await derive(c,ub64(o.salt))}return await decr(k,o)}
  catch(e){note('Fichier invalide, altéré ou code incorrect.');return null}}
 function fileIn(mode){const i=h('input',{type:'file',accept:'.json,application/json',onchange:async()=>{const f=i.files[0];if(!f)return;const E=await readFile(f);if(!E)return;
