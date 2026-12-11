@@ -37,8 +37,9 @@ button.x{background:#fff;color:var(--ko);border-color:var(--ko);min-width:44px;w
 .ban{background:#fff3cd;border-radius:8px;padding:8px}.hint{font-size:.9em;color:#45524f}.ko{color:var(--ko)}
 .add{display:flex;gap:4px}.add select{flex:1}
 .onlydiff .row.same{display:none}
-.ph{display:flex;gap:12px;align-items:center;border-bottom:2px solid var(--ac);padding-bottom:6px}.ph img{max-height:90px;max-width:170px}
-.sg{width:100%;height:150px;border:2px dashed var(--bd);border-radius:8px;touch-action:none;background:#fff}
+.ph{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;border-bottom:2px solid var(--ac);padding-bottom:8px}.ph img{max-height:110px;max-width:260px}.ph .ag{font-size:1.15em}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}@media(max-width:599px){.sgrid{grid-template-columns:1fr}}
+.sg{width:100%;height:auto;aspect-ratio:3/1;border:2px dashed var(--bd);border-radius:8px;touch-action:none;background:#fff}
 .ov{position:fixed;inset:0;background:#fff;padding:20px;z-index:9;display:flex;flex-direction:column;gap:10px}
 .ov a{padding:12px;border:1px solid var(--ac);border-radius:8px;text-align:center;color:var(--ac)}
 fieldset{border:0;padding:0;margin:0;min-width:0}
@@ -48,7 +49,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 @media print{
  @page{size:A4;margin:14mm}
  body{background:#fff}.nop,.tabs,button,.add{display:none!important}
- .sec{display:block!important}.ms{display:none}.pr{display:block;font-size:.9em}
+ .sec{display:block!important}.sgrid{grid-template-columns:1fr 1fr!important}.ms{display:none}.pr{display:block;font-size:.9em}
  .row{break-inside:avoid;border-color:#888}.pf{display:block;position:fixed;bottom:0;font-size:9px}
  .sec>h2{break-before:auto}
 }
@@ -178,11 +179,14 @@ function home(m){const cls=[...new Set(S.docs.map(d=>(d.cls||{}).classeur).filte
   h('button',{onclick:()=>fileIn('sortie')},'Nouvelle sortie (.json d’entrée)'),h('button',{cls:'sec2',onclick:()=>fileIn('imp')},'Importer un dossier'),
   h('button',{cls:'sec2',onclick:()=>{S.view='set';render()}},'Réglages')),
  S.docs.length?[q,f]:h('p',{},'Aucun dossier. Crée une entrée pour commencer.'),list)}
-const head=d=>h('header',{cls:'ph'},h('img',{src:d.ag.logo||CFG.logo,alt:'Logo de l’agence'}),h('div',{},h('b',{},d.ag.nom||CFG.agence),
- h('div',{},[d.ag.adr,d.ag.tel,d.ag.mail,d.ag.site].filter(Boolean).join(' — ')),
- h('div',{},[d.ag.siret&&'SIRET '+d.ag.siret,d.ag.carte&&'Carte pro. '+d.ag.carte,d.ag.ref&&'Référent : '+d.ag.ref,d.ag.hor].filter(Boolean).join(' — ')),
+function hdr(d){const md=S.cfg.entete||'both',lg=d.ag.logo||CFG.logo,nm=d.ag.nom||CFG.agence;let l=md!=='nom'?lg:null,n=md!=='logo'?nm:null;if(!l&&!n)n=nm;return{l,n}}
+const head=d=>{const{l,n}=hdr(d),a=d.ag;return h('header',{cls:'ph'},l?h('img',{src:l,alt:'Logo de l’agence'}):null,n?h('b',{cls:'ag'},n):null,
+ h('div',{},[a.adr,a.tel,a.mail,a.site].filter(Boolean).join(' — ')),
+ h('div',{},[a.siret&&'SIRET '+a.siret,a.carte&&'Carte pro. '+a.carte,a.ref&&'Référent : '+a.ref,a.hor].filter(Boolean).join(' — ')),
  (d.contacts||[]).map(c=>h('div',{},(c.r==='Autre'?c.rX||'Contact':c.r||'Contact')+' : '+(c.nom||'')+' '+(c.tel||''))),
- h('h2',{},'État des lieux '+(d.type==='entree'?'d’entrée':'de sortie')+' — '+(d.meta.adresse||'')+' — '+(d.meta.date||''))));
+ h('h2',{},'État des lieux '+(d.type==='entree'?'d’entrée':'de sortie')+' — '+(d.meta.adresse||'')+' — '+(d.meta.date||'')))};
+function headSel(){return h('label',{},'En-tête des documents (au moins un des deux est toujours affiché)',h('select',{onchange:e=>{S.cfg.entete=e.target.value;sv()}},
+ [['both','Logo et nom'],['logo','Logo seul'],['nom','Nom seul']].map(([v,l])=>h('option',{value:v,selected:(S.cfg.entete||'both')===v},l))))}
 function docView(m){const d=S.cur,ro=d.locked||d.ro,ex=d.type==='sortie';
  const secs=[secGen(d),secPar(d),secRooms(d),secInv(d),secCles(d),secCpt(d),secSig(d)];
  ap(m,h('div',{cls:'bar nop'},h('button',{cls:'sec2',onclick:async()=>{await persist();S.view='hist';render()}},'‹ Dossiers'),h('b',{},(ex?'Sortie':'Entrée')+' — '+(d.meta.adresse||'')),h('button',{onclick:async()=>{await persist();toast('Dossier enregistré sur cet appareil')}},'Enregistrer'),h('button',{cls:'sec2',onclick:()=>{S.view='set';render()}},'Réglages')),
@@ -193,7 +197,7 @@ function docView(m){const d=S.cur,ro=d.locked||d.ro,ex=d.type==='sortie';
   h('div',{cls:'nop'},h('div',{cls:'bar'},h('button',{onclick:()=>share(d)},'PDF / Partager'),h('button',{cls:'sec2',onclick:async()=>dl(await expFile(d))},'Exporter .json')),
    h('p',{cls:'hint'},'Le PDF se partage, s’enregistre dans Fichiers ou s’imprime depuis la feuille de partage.')),
   h('div',{},h('h3',{},'Journal des envois'),d.envois.length?d.envois.map(e=>h('div',{},e.date+' — '+e.canal+' — '+(e.dest||''))):h('div',{},'Aucun envoi enregistré.')),
-  h('div',{cls:'pf'},'Empreinte SHA-256 : '+(d.hash||'non calculée')+' — État des lieux '+(d.meta.adresse||'')))}
+  h('div',{cls:'pf'},(d.hash?'Empreinte SHA-256 : '+d.hash+' — ':'')+'État des lieux '+(d.meta.adresse||'')))}
 function clsBox(d){const k=d.cls=d.cls||{},i=T(k,'classeur','Classeur (ex. : Résidence Les Tilleuls, Client Dupont)');i.setAttribute('list','cls');
  return h('details',{cls:'nop'},h('summary',{},'Classement du dossier'+(k.classeur?' — '+k.classeur:'')),i,
   h('datalist',{id:'cls'},[...new Set(S.docs.map(x=>(x.cls||{}).classeur).filter(Boolean))].map(c=>h('option',{value:c}))),
@@ -247,16 +251,16 @@ function arBox(d){d.ar=d.ar||{};return h('div',{},h('h3',{},'Accusés de récept
  d.parties.map(p=>{const a=d.ar[p.id]=d.ar[p.id]||{};return h('div',{cls:'row'},h('b',{},(p.role==='Autre'&&p.roleX?p.roleX:p.role)+' — '+(p.nom||'sans nom')),
   SEL(a,'mode',CFG.ar,'Remise'),T(a,'ref','Référence ou numéro de suivi'),T(a,'date','Date de réception confirmée','date'),T(a,'note','Observation'))}))}
 function secSig(d){return[h('p',{cls:'ban'},'Rappel : la copie doit être remise à chaque partie au moment de la signature.'),
- d.parties.map(p=>{const s=d.sig[p.id],c=sigBox(d,p),cb=h('input',{type:'checkbox',checked:!!(s&&s.copie)});
+ h('div',{cls:'sgrid'},d.parties.map(p=>{const s=d.sig[p.id],c=sigBox(d,p),cb=h('input',{type:'checkbox',checked:!!(s&&s.copie)});
   return h('div',{cls:'row'},h('b',{},(p.role==='Autre'&&p.roleX?p.roleX:p.role)+' — '+(p.nom||'sans nom')),c,h('label',{cls:'ck'},cb,'J’ai reçu une copie de l’état des lieux'),
-   s?h('div',{},'Signé le '+s.ts+' ('+s.tz+')'):null,
-   h('div',{cls:'bar nop'},h('button',{cls:'sec2',onclick:()=>{delete d.sig[p.id];sv();render()}},'Effacer'),h('button',{onclick:()=>sign(d,p,c,cb)},'Valider la signature')))})]}
+   h('div',{cls:'hint'},s?'Signé le '+s.ts+' ('+s.tz+')':'\u00a0'),
+   h('div',{cls:'bar nop'},h('button',{cls:'sec2',onclick:()=>{delete d.sig[p.id];sv();render()}},'Effacer'),h('button',{onclick:()=>sign(d,p,c,cb)},'Valider la signature')))}))]}
 function settings(m){const a=S.cfg.ag;
  ap(m,h('button',{cls:'sec2',onclick:()=>{S.view=S.cur?'doc':'hist';render()}},'‹ Retour'),h('h1',{},'Réglages'),
  h('p',{cls:'hint'},'Le code protège les données enregistrées sur cet appareil, pas le fichier HTML lui-même.'),
  h('h2',{},'Agence (préremplie dans chaque nouveau dossier)'),
  [['nom','Nom de l’agence'],['adr','Adresse ou siège'],['tel','Téléphone'],['mail','Email'],['site','Site web'],['siret','SIRET'],['carte','Carte professionnelle (optionnel)'],['ref','Contact référent'],['hor','Horaires']].map(([k,p])=>T(a,k,p)),
- logoIn(a),h('h2',{},'Contacts utiles'),
+ logoIn(a),headSel(),h('h2',{},'Contacts utiles'),
  S.cfg.contacts.map(c=>h('div',{cls:'row'},SEL(c,'r',CFG.contacts,'Contact'),T(c,'nom','Nom'),T(c,'tel','Téléphone','tel'),h('button',{cls:'x',onclick:()=>{S.cfg.contacts.splice(S.cfg.contacts.indexOf(c),1);sv();render()}},'Supprimer'))),
  h('button',{onclick:()=>{S.cfg.contacts.push({r:'Syndic'});sv();render()}},'+ Ajouter un contact'),
  h('h2',{},'Sécurité'),h('label',{},'Re-verrouillage après inactivité (minutes, 0 = désactivé)',h('input',{type:'number',min:0,value:S.cfg.min,oninput:e=>{S.cfg.min=e.target.value;sv();arm()}})),
@@ -285,11 +289,11 @@ function jpegOf(url,w,h){return new Promise(res=>{const i=new Image();i.onload=(
  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,H);g.drawImage(i,0,0,w,H);res({b:ub64(c.toDataURL('image/jpeg',0.85).split(',')[1]),w,h:H})};i.onerror=()=>res(null);i.src=url})}
 async function makePdf(d){
  const ex=d.type==='sortie',J=(...a)=>a.filter(Boolean).join(' — '),ag=d.ag||{},m=d.meta||{},T_=[],imgs=[],role=p=>p.role==='Autre'&&p.roleX?p.roleX:p.role;
- const add=(t,s=9,b=0,g=2,x=0)=>T_.push({k:'t',t,s,b,g,x});
- {const j=await jpegOf(ag.logo||CFG.logo,480,0);if(j){imgs.push(j);T_.push({k:'img',id:imgs.length,w:130,h:Math.round(130*j.h/j.w)})}}
- add(ag.nom||CFG.agence,14,1);add(J(ag.adr,ag.tel,ag.mail,ag.site));add(J(ag.siret&&'SIRET '+ag.siret,ag.carte&&'Carte pro. '+ag.carte,ag.ref&&'Référent : '+ag.ref,ag.hor));
- (d.contacts||[]).forEach(c=>add((c.r==='Autre'?c.rX||'Contact':c.r||'Contact')+' : '+J(c.nom,c.tel)));
- add('État des lieux '+(ex?'de sortie':'d’entrée'),16,1,4);
+ const add=(t,s=9,b=0,g=2,x=0,c=0)=>T_.push({k:'t',t,s,b,g,x,c});
+ const hd=hdr(d);if(hd.l){const j=await jpegOf(hd.l,480,0);if(j){imgs.push(j);T_.push({k:'img',id:imgs.length,w:150,h:Math.round(150*j.h/j.w),c:1})}}
+ if(hd.n)add(hd.n,14,1,2,0,1);add(J(ag.adr,ag.tel,ag.mail,ag.site),9,0,2,0,1);add(J(ag.siret&&'SIRET '+ag.siret,ag.carte&&'Carte pro. '+ag.carte,ag.ref&&'Référent : '+ag.ref,ag.hor),9,0,2,0,1);
+ (d.contacts||[]).forEach(c=>add((c.r==='Autre'?c.rX||'Contact':c.r||'Contact')+' : '+J(c.nom,c.tel),9,0,2,0,1));
+ add('État des lieux '+(ex?'de sortie':'d’entrée'),16,1,4,0,1);
  add(J(m.adresse,m.bien&&'Bien : '+m.bien,m.lot&&'Lot : '+m.lot,m.date&&'Date : '+m.date,d.meuble?'Meublé':'Vide',m.vet&&'Grille de vétusté : '+(m.vetN||'oui')),10);
  if(m.obs)add('Observations générales : '+m.obs,10);
  if(m.cDate||m.cObj)add('Compléments demandés par le locataire : '+J(m.cDate,m.cObj),10);
@@ -302,16 +306,21 @@ async function makePdf(d){
  if(d.cles.length){add('Clés et accès',12,1,1);d.cles.forEach(x=>add(J(x.n,'Nombre : '+x.q,x.det,x.dest&&'Destination : '+x.dest,ex&&x.e&&'Entrée : '+x.e.q),9,0,1,8))}
  if(d.cpt.length){add('Compteurs et relevés',12,1,1);d.cpt.forEach(x=>add(J(x.n,x.num&&'N° '+x.num,x.rel&&'Relevé : '+x.rel,x.det,ex&&x.e&&'Entrée : '+x.e.rel),9,0,1,8))}
  add('Signatures',12,1,2);add('La copie doit être remise à chaque partie au moment de la signature.',8);
- for(const p of d.parties){const s=d.sig[p.id];add(J(role(p),p.nom)+(s?' — signé le '+s.ts+' ('+s.tz+') — copie reçue : '+(s.copie?'oui':'non'):' — non signé'),9,1,1);
-  if(s){const j=await jpegOf(s.img,600,200);if(j){imgs.push(j);T_.push({k:'img',id:imgs.length,w:150,h:50})}}}
+ const sd=[];for(const p of d.parties){const s=d.sig[p.id];let id=0;if(s){const j=await jpegOf(s.img,600,200);if(j){imgs.push(j);id=imgs.length}}sd.push({t:J(role(p),p.nom),s,id})}
+ for(let k=0;k<sd.length;k+=2)T_.push({k:'sig',a:sd[k],b:sd[k+1]||null,h:125});
  const ars=d.parties.map(p=>({p,a:(d.ar||{})[p.id]||{}})).filter(x=>x.a.mode||x.a.ref||x.a.date);
  if(ars.length){add('Accusés de réception de la copie',12,1,1);ars.forEach(({p,a})=>add(J(role(p)+' '+(p.nom||''),a.mode==='Autre'&&a.modeX?a.modeX:a.mode,a.ref&&'Réf. '+a.ref,a.date&&'Réception confirmée le '+a.date,a.note)))}
  if(d.envois.length){add('Journal des envois',12,1,1);d.envois.forEach(e=>add(J(e.date,e.canal,e.dest)))}
+ const sg=(q,x,y0)=>{const s=q.s;let c='BT /F2 9 Tf '+x+' '+(y0-9)+' Td ('+pe(wrap(q.t,52)[0])+') Tj ET\n0.6 w '+x+' '+(y0-86)+' 245 70 re S\n';
+  if(q.id)c+='q 150 0 0 50 '+(x+8)+' '+(y0-76)+' cm /Im'+q.id+' Do Q\n';
+  c+='BT /F1 7 Tf '+x+' '+(y0-97)+' Td ('+pe(s?'Signé le '+s.ts:'')+') Tj ET\nBT /F1 7 Tf '+x+' '+(y0-106)+' Td ('+pe(s?s.tz:'')+') Tj ET\n';
+  return c+'BT /F1 7.5 Tf '+x+' '+(y0-117)+' Td ('+pe((s&&s.copie?'[x]':'[  ]')+' J’ai reçu une copie de l’état des lieux')+') Tj ET\n'};
  const P=[[]];let y=800;const nl=()=>{P.push([]);y=800},cur=()=>P[P.length-1];
  for(const it of T_){
-  if(it.k==='img'){if(y-it.h<60)nl();cur().push({k:'i',id:it.id,w:it.w,h:it.h,x:40,y:y-it.h});y-=it.h+6;continue}
+  if(it.k==='sig'){if(y-it.h<60)nl();cur().push({k:'raw',c:sg(it.a,40,y)+(it.b?sg(it.b,310,y):'')});y-=it.h+6;continue}
+  if(it.k==='img'){if(y-it.h<60)nl();cur().push({k:'i',id:it.id,w:it.w,h:it.h,x:it.c?(595-it.w)/2:40,y:y-it.h});y-=it.h+6;continue}
   const lh=it.s*1.35,mx=Math.floor((515-it.x)/(it.s*(it.b?.58:.5)));
-  for(const ln of wrap(it.t,mx)){if(y-lh<60)nl();cur().push({k:'t',t:ln,s:it.s,b:it.b,x:40+it.x,y:y-it.s});y-=lh}y-=it.g}
+  for(const ln of wrap(it.t,mx)){if(y-lh<60)nl();cur().push({k:'t',t:ln,s:it.s,b:it.b,x:it.c?Math.max(20,(595-ln.length*it.s*(it.b?.58:.5))/2):40+it.x,y:y-it.s});y-=lh}y-=it.g}
  const N=P.length,ni=imgs.length,parts=[],off=[],first=5+ni;let len=0;
  const S1=s=>{const u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k)&255;parts.push(u);len+=u.length},U=u=>{parts.push(u);len+=u.length};
  const O=(n,f)=>{off[n]=len;S1(n+' 0 obj\n');f();S1('\nendobj\n')};
@@ -322,8 +331,8 @@ async function makePdf(d){
  O(4,()=>S1('<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>'));
  imgs.forEach((j,k)=>O(5+k,()=>{S1('<</Type/XObject/Subtype/Image/Width '+j.w+'/Height '+j.h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+j.b.length+'>>\nstream\n');U(j.b);S1('\nendstream')}));
  const res='<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<<'+imgs.map((_,i)=>'/Im'+(i+1)+' '+(5+i)+' 0 R').join('')+'>>>>';
- P.forEach((pg,k)=>{let c='BT /F1 7 Tf 40 38 Td ('+pe(J('État des lieux '+(ex?'de sortie':'d’entrée'),m.adresse))+') Tj ET\nBT /F1 7 Tf 40 28 Td ('+pe('Empreinte SHA-256 : '+(d.hash||'non calculée (document non signé)'))+') Tj ET\nBT /F1 7 Tf 500 28 Td (Page '+(k+1)+' / '+N+') Tj ET\n';
-  pg.forEach(e=>{c+=e.k==='t'?'BT /F'+(e.b?2:1)+' '+e.s+' Tf '+e.x+' '+e.y.toFixed(1)+' Td ('+pe(e.t)+') Tj ET\n':'q '+e.w+' 0 0 '+e.h+' '+e.x+' '+e.y.toFixed(1)+' cm /Im'+e.id+' Do Q\n'});
+ P.forEach((pg,k)=>{let c='BT /F1 7 Tf 40 38 Td ('+pe(J('État des lieux '+(ex?'de sortie':'d’entrée'),m.adresse))+') Tj ET\n'+(d.hash?'BT /F1 7 Tf 40 28 Td ('+pe('Empreinte SHA-256 : '+d.hash)+') Tj ET\n':'')+'BT /F1 7 Tf 500 28 Td (Page '+(k+1)+' / '+N+') Tj ET\n';
+  pg.forEach(e=>{c+=e.k==='t'?'BT /F'+(e.b?2:1)+' '+e.s+' Tf '+e.x+' '+e.y.toFixed(1)+' Td ('+pe(e.t)+') Tj ET\n':e.k==='raw'?e.c:'q '+e.w+' 0 0 '+e.h+' '+e.x+' '+e.y.toFixed(1)+' cm /Im'+e.id+' Do Q\n'});
   O(first+2*k,()=>S1('<</Length '+c.length+'>>\nstream\n'+c+'endstream'));
   O(first+2*k+1,()=>S1('<</Type/Page/Parent 2 0 R/MediaBox [0 0 595 842]/Resources'+res+'/Contents '+(first+2*k)+' 0 R>>'))});
  const total=first+2*N,xp=len;S1('xref\n0 '+total+'\n0000000000 65535 f \n');for(let n=1;n<total;n++)S1(String(off[n]).padStart(10,'0')+' 00000 n \n');
