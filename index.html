@@ -135,6 +135,17 @@ const O=(l,n)=>[...l.filter(x=>x!=='Autre'),...(S.cfg.opts[n]||[]),'Autre'];
 const T=(o,k,ph,ty='text')=>h('input',{type:ty,placeholder:ph,'aria-label':ph,value:o[k]==null?'':o[k],oninput:e=>{o[k]=e.target.value;sv()}});
 const A=(o,k,ph)=>h('textarea',{placeholder:ph,'aria-label':ph,rows:2,oninput:e=>{o[k]=e.target.value;sv()}},o[k]||'');
 const CK=(o,k,lb,fn)=>h('label',{cls:'ck'},h('input',{type:'checkbox',checked:!!o[k],onchange:e=>{o[k]=e.target.checked;sv();fn&&fn()}}),lb);
+/* Suggestions d'adresses : service public de géocodage de l'IGN (Géoplateforme), désactivable dans les Réglages */
+let adT,adC;
+async function suggest(q,sig){
+ const U=['https://data.geopf.fr/geocodage/completion/?type=StreetAddress&maximumResponses=6&text=','https://data.geopf.fr/geocodage/search/?limit=6&autocomplete=1&q='];
+ for(const u of U){try{const r=await fetch(u+encodeURIComponent(q),{signal:sig});if(!r.ok)continue;const j=await r.json();
+  const a=[...(j.results||[]).map(x=>x.fulltext),...(j.features||[]).map(f=>f.properties&&f.properties.label)].filter(Boolean);if(a.length)return a}catch(e){if(e&&e.name==='AbortError')return[]}}
+ return[]}
+function AD(o,k,ph){const id='dl'+uid(),dl=h('datalist',{id}),i=T(o,k,ph);i.setAttribute('list',id);i.setAttribute('autocomplete','off');
+ i.addEventListener('input',()=>{if(S.cfg.noSug)return;clearTimeout(adT);if(adC)adC.abort();const q=i.value.trim();if(q.length<4)return;
+  adT=setTimeout(async()=>{adC=new AbortController();const r=await suggest(q,adC.signal);dl.replaceChildren(...r.map(v=>h('option',{value:v})))},300)});
+ return h('span',{},i,dl)}
 function SEL(o,k,l,n){const x=T(o,k+'X','Précision'),sh=()=>x.style.display=o[k]==='Autre'?'':'none';sh();
  return h('span',{},h('select',{'aria-label':n,onchange:e=>{o[k]=e.target.value;sh();sv()}},h('option',{value:''},'— '+n+' —'),O(l,n).map(v=>h('option',{value:v,selected:o[k]===v},v))),x)}
 function MS(o,k,l,n){o[k]=o[k]||[];const sm=h('summary',{}),x=T(o,k+'X','Précision'),up=()=>{sm.textContent=o[k].length?o[k].join(', '):n+'…';x.style.display=o[k].includes('Autre')?'':'none'};up();
@@ -202,15 +213,15 @@ function clsBox(d){const k=d.cls=d.cls||{},i=T(k,'classeur','Classeur (ex. : Ré
   T(k,'tags','Étiquettes (séparées par des virgules)'),T(k,'ref','Référence interne / numéro de mandat'))}
 function secGen(d){const m=d.meta,ex=d.type==='sortie';return[
  CK(d,'meuble','Logement meublé (décocher : logement vide)',()=>render()),
- T(m,'adresse','Adresse complète du logement'),T(m,'bien','Type de bien et étage'),T(m,'date','Date','date'),T(m,'lot','Lot ou numéro'),
+ AD(m,'adresse','Adresse complète du logement'),T(m,'bien','Type de bien et étage'),T(m,'date','Date','date'),T(m,'lot','Lot ou numéro'),
  CK(m,'vet','Grille de vétusté'),T(m,'vetN','Nom de la grille de vétusté'),A(m,'obs','Observations générales'),
  h('h3',{},'Compléments demandés par le locataire (optionnel)'),T(m,'cDate','Date','date'),T(m,'cObj','Objet'),
- ex?[h('h3',{},'Sortie'),T(m,'newAdr','Nouvelle adresse du locataire'),T(m,'entreeDate','Date de l’état des lieux d’entrée','date'),
+ ex?[h('h3',{},'Sortie'),AD(m,'newAdr','Nouvelle adresse du locataire'),T(m,'entreeDate','Date de l’état des lieux d’entrée','date'),
   h('label',{cls:'ck nop'},h('input',{type:'checkbox',checked:S.diff,onchange:e=>{S.diff=e.target.checked;render()}}),'Uniquement les écarts')]:null,
  h('div',{cls:'nop'},logoIn(d.ag))]}
 function logoIn(o){return h('label',{},'Logo de l’agence (image) ',h('input',{type:'file',accept:'image/*',onchange:e=>{const f=e.target.files[0];if(!f)return;const i=new Image();
  i.onload=()=>{const s=Math.min(1,300/i.width),c=h('canvas',{width:Math.round(i.width*s),height:Math.round(i.height*s)});c.getContext('2d').drawImage(i,0,0,c.width,c.height);o.logo=c.toDataURL('image/png');o.noLogo=false;sv();render()};i.src=URL.createObjectURL(f)}}))}
-function secPar(d){return[d.parties.map(p=>h('div',{cls:'row'},SEL(p,'role',CFG.roles,'Rôle'),T(p,'nom','Nom ou dénomination'),T(p,'dom','Domicile ou siège'),T(p,'tel','Téléphone','tel'),T(p,'mail','Email','email'),
+function secPar(d){return[d.parties.map(p=>h('div',{cls:'row'},SEL(p,'role',CFG.roles,'Rôle'),T(p,'nom','Nom ou dénomination'),AD(p,'dom','Domicile ou siège'),T(p,'tel','Téléphone','tel'),T(p,'mail','Email','email'),
  h('button',{cls:'x',onclick:()=>{d.parties.splice(d.parties.indexOf(p),1);sv();render()}},'Supprimer'))),h('button',{onclick:()=>{d.parties.push({id:uid(),role:'Locataire'});sv();render()}},'+ Ajouter une partie')]}
 function itemRow(r,i){const ex=S.cur.type==='sortie',w=h('div',{cls:'row'},
  h('div',{cls:'rh'},h('b',{},i.n),i.neu?h('em',{},'non présent à l’entrée'):null,h('button',{cls:'x','aria-label':'Supprimer '+i.n,onclick:()=>{r.items.splice(r.items.indexOf(i),1);sv();render()}},'✕')),
@@ -257,14 +268,14 @@ function settings(m){const a=S.cfg.ag;
  ap(m,h('button',{cls:'sec2',onclick:()=>{S.view=S.cur?'doc':'hist';render()}},'‹ Retour'),h('h1',{},'Réglages'),
  h('p',{cls:'hint'},'Le code protège les données enregistrées sur cet appareil, pas le fichier HTML lui-même.'),
  h('h2',{},'Agence (préremplie dans chaque nouveau dossier)'),
- [['nom','Nom de l’agence'],['adr','Adresse ou siège'],['tel','Téléphone'],['mail','Email'],['site','Site web'],['siret','SIRET'],['carte','Carte professionnelle (optionnel)'],['ref','Contact référent'],['hor','Horaires']].map(([k,p])=>T(a,k,p)),
+ [['nom','Nom de l’agence'],['adr','Adresse ou siège'],['tel','Téléphone'],['mail','Email'],['site','Site web'],['siret','SIRET'],['carte','Carte professionnelle (optionnel)'],['ref','Contact référent'],['hor','Horaires']].map(([k,p])=>k==='adr'?AD(a,k,p):T(a,k,p)),
  logoIn(a),h('button',{cls:'sec2',onclick:()=>{a.logo='';a.noLogo=true;sv();render()}},'Retirer le logo (le nom s’affiche à la place)'),h('button',{cls:'sec2',onclick:()=>{a.logo='';a.noLogo=false;sv();render()}},'Rétablir le logo d’origine'),h('h2',{},'Contacts utiles'),
  S.cfg.contacts.map(c=>h('div',{cls:'row'},SEL(c,'r',CFG.contacts,'Contact'),T(c,'nom','Nom'),T(c,'tel','Téléphone','tel'),h('button',{cls:'x',onclick:()=>{S.cfg.contacts.splice(S.cfg.contacts.indexOf(c),1);sv();render()}},'Supprimer'))),
  h('button',{onclick:()=>{S.cfg.contacts.push({r:'Syndic'});sv();render()}},'+ Ajouter un contact'),
  h('h2',{},'Sécurité'),h('label',{},'Re-verrouillage après inactivité (minutes, 0 = désactivé)',h('input',{type:'number',min:0,value:S.cfg.min,oninput:e=>{S.cfg.min=e.target.value;sv();arm()}})),
  h('button',{cls:'sec2',onclick:async()=>{try{await idb('readwrite','k')}catch(e){}note('Confiance retirée : le code sera redemandé au prochain lancement.')}},'Retirer la confiance de cet appareil'),
  h('button',{cls:'sec2',onclick:async()=>{const c=await ask('Nouveau code (6 chiffres minimum ou phrase secrète de 12 caractères)',true);if(!c)return;if(!codeOk(c))return note('Code trop court.');if(await ask('Confirme le nouveau code',true)!==c)return note('Confirmation différente.');await setCode(c)}},'Changer le code'),
- h('h2',{},'Sauvegarde'),h('p',{cls:'hint'},'L’historique local n’est pas une sauvegarde : exporte régulièrement.'),h('button',{onclick:expAll},'Sauvegarde complète (.json)'),h('button',{cls:'sec2',onclick:restore},'Restaurer une sauvegarde'),
+ h('h2',{},'Suggestions d’adresses'),h('p',{cls:'hint'},'Pendant la saisie d’une adresse, le texte tapé est envoyé au service public de géocodage de l’IGN (data.geopf.fr) pour proposer des adresses. Rien d’autre n’est envoyé. Désactive l’option pour rester entièrement hors ligne.'),CK(S.cfg,'noSug','Désactiver les suggestions d’adresses'),h('h2',{},'Sauvegarde'),h('p',{cls:'hint'},'L’historique local n’est pas une sauvegarde : exporte régulièrement.'),h('button',{onclick:expAll},'Sauvegarde complète (.json)'),h('button',{cls:'sec2',onclick:restore},'Restaurer une sauvegarde'),
  h('h2',{},'Options personnalisées des listes'),
  (()=>{const ln=h('select',{},['État','Constats','Commentaire','Évolution','Rôle','Contact'].map(x=>h('option',{},x))),oi=h('input',{placeholder:'Nouvelle option'});
   return h('div',{},ln,oi,h('button',{onclick:()=>{if(!oi.value)return;(S.cfg.opts[ln.value]=S.cfg.opts[ln.value]||[]).push(oi.value);sv();render()}},'Ajouter l’option'))})(),
